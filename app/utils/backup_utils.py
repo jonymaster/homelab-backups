@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 import logging
@@ -8,6 +9,7 @@ from models.models import BackupJob, BackupResult
 from datetime import datetime
 from utils import repository
 from utils.excludes import exclude_args
+from utils.mounts import mount_info
 from utils.notifications import dispatch_run
 
 PING_TIMEOUT = 5
@@ -80,6 +82,35 @@ def ping(url: str, status: str):
         logging.warning(f"Ping to {target} failed: {e}")
 
 
+class DestinationError(Exception):
+    def __init__(self, message: str, log: str):
+        super().__init__(message)
+        self.log = log
+
+
+def describe(fstype: str | None, source: str | None) -> str:
+    return f"{fstype} {source}".strip()
+
+
+def check_destination(db: Session, job: BackupJob, mount: dict):
+    """Raise DestinationError when the destination is not the disk or share earlier runs used."""
+    if job.destination_fstype is not None and (
+            (mount["fstype"], mount["source"]) != (job.destination_fstype, job.destination_source or "")):
+        raise DestinationError("Destination not mounted as expected", (
+            f"Destination {job.destination} is not on the expected filesystem.\n"
+            f"Expected: {describe(job.destination_fstype, job.destination_source)}\n"
+            f"Found: {describe(mount['fstype'], mount['source'])} (mounted at {mount['mount_point']})\n"
+            "Check that the share is mounted, then run again. "
+            "If you moved the backups on purpose, accept the new location on the job page.\n"))
+    succeeded = db.query(BackupResult).filter(
+        BackupResult.job_id == job.id, BackupResult.status == "success").first() is not None
+    if succeeded and not os.path.isdir(os.path.join(job.destination, "rdiff-backup-data")):
+        raise DestinationError("Backup data missing at destination", (
+            f"{os.path.join(job.destination, 'rdiff-backup-data')} does not exist, but this job has backed up before.\n"
+            "The disk or share holding the destination is probably not mounted. "
+            "Check that it is mounted, then run again.\n"))
+
+
 def try_mark_running(db: Session, job_id: int) -> bool:
     """Atomically set the job to running. Returns False if it was already running."""
     updated = (
@@ -116,6 +147,8 @@ def execute_backup(job_id: int):
         message = "Backup failed"
         output = ""
         try:
+            mount = mount_info(job.destination)
+            check_destination(db, job, mount)
             command = [
                 "rdiff-backup", "--api-version", "201", "backup", "--print-statistics",
                 *exclude_args(job.source, job.exclude_presets or [], job.exclude_patterns or []),
@@ -127,8 +160,13 @@ def execute_backup(job_id: int):
             status = "success"
             message = "Backup successful"
             output = result.stdout
+            if job.destination_fstype is None:
+                job.destination_fstype, job.destination_source = mount["fstype"], mount["source"]
             if job.retention_days:
                 output += remove_old_increments(job.destination, job.retention_days)
+        except DestinationError as e:
+            message = str(e)
+            output = e.log
         except subprocess.CalledProcessError as e:
             output = e.output or ""
         except Exception as e:

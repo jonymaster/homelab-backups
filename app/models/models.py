@@ -22,6 +22,9 @@ class BackupJob(Base):
     ping_url = Column(String)
     # Set when a stale notification is sent, cleared by the next success.
     stale_notified_at = Column(DateTime)
+    # Filesystem the destination was on at the first success (or when accepted); runs are blocked if it changes.
+    destination_fstype = Column(String)
+    destination_source = Column(String)
 
     results = relationship('BackupResult', back_populates='backup_job')
 

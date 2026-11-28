@@ -59,6 +59,23 @@ def db():
         yield session
 
 
+@pytest.fixture
+def mountinfo(tmp_path, monkeypatch):
+    """Point mount_info at a fake mountinfo; call it with (mount_point, fstype, source) tuples."""
+    from utils import mounts
+    path = tmp_path / "mountinfo"
+    monkeypatch.setattr(mounts, "MOUNTINFO", str(path))
+
+    def write(*entries):
+        path.write_text("".join(
+            f"{i} 1 0:{i} / {mount_point.replace(' ', chr(92) + '040')} rw,relatime shared:{i} - {fstype} "
+            f"{source.replace(' ', chr(92) + '040')} rw\n"
+            for i, (mount_point, fstype, source) in enumerate(entries, start=20)))
+
+    write(("/", "overlay", "overlay"))
+    return write
+
+
 def job_payload(**overrides):
     payload = {
         "name": "photos",

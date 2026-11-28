@@ -48,6 +48,10 @@ class BackupJobCreate(BackupJobBase):
             raise ValueError("ping_url must start with http:// or https://")
         return value
 
+class DestinationMount(BaseModel):
+    fstype: str
+    source: str
+
 class LastRun(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -66,6 +70,7 @@ class JobRead(BackupJobBase):
     exclude_patterns: List[str]
     notify: Notify
     ping_url: Optional[str]
+    destination_mount: Optional[DestinationMount]
     created_at: Optional[LocalDatetime]
     next_run: Optional[LocalDatetime]
     last_run: Optional[LastRun]
@@ -99,6 +104,7 @@ class RunRead(BaseModel):
     job_id: int
     job_name: Optional[str]
     status: Status
+    result: Optional[str]
     started_at: Optional[LocalDatetime]
     finished_at: Optional[LocalDatetime]
     duration_seconds: Optional[float]
@@ -138,6 +144,11 @@ class Upcoming(BaseModel):
 
 class Disk(BaseModel):
     path: str
+    mount_point: str
+    fstype: str
+    source: str
+    network: bool
+    jobs: List[str]
     total_bytes: int
     used_bytes: int
     free_bytes: int
