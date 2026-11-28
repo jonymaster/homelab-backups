@@ -161,8 +161,8 @@ def import_channels(db: Session, channels: list, result: dict):
                        if spec["required"] and not spec["secret"] and config[key] == ""]
             if missing:
                 raise ValueError(f"missing {', '.join(missing)}")
-        except ValueError as e:
-            result["errors"].append(f"Channel {name!r}: {e}")
+        except ValueError:
+            result["errors"].append(f"Channel {name!r}: invalid configuration")
             continue
         try:
             build_apprise_url(type, config)
