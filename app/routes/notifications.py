@@ -142,8 +142,8 @@ def test_saved_channel(channel_id: int, db: Session = Depends(get_db)):
 def test_unsaved_channel(body: TestRequest, db: Session = Depends(get_db)):
     try:
         config = clean_config(body.type, body.config)
-    except ValueError as e:
-        return {"ok": False, "error": str(e)}
+    except ValueError:
+        return {"ok": False, "error": "Invalid notification configuration."}
     error = test_channel(db, body.type, body.type, config)
     return {"ok": error is None, "error": error}
 
