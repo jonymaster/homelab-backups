@@ -64,5 +64,5 @@ def path_info(path: str):
         free_bytes, total_bytes = usage.free, usage.total
     except OSError:
         free_bytes = total_bytes = None
-    return {"path": path, "exists": os.path.exists(real), **info, "writable": error is None, "error": error,
+    return {"path": path, "exists": directory == real, **info, "writable": error is None, "error": error,
             "free_bytes": free_bytes, "total_bytes": total_bytes}
