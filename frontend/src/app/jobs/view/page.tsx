@@ -35,6 +35,7 @@ import {
   Eyebrow,
 } from "@/components/PageStates";
 import RelativeTime from "@/components/RelativeTime";
+import { MountMismatchCallout, RecordedMountBadge } from "@/components/Mount";
 import RunsTable from "@/components/RunsTable";
 import { HealthBadge } from "@/components/Status";
 import { ApiError, type Job } from "@/lib/api";
@@ -51,11 +52,13 @@ import {
   useClock,
   useJob,
   useJobStats,
+  useRun,
   useServerTimeZone,
   useSnapshots,
 } from "@/lib/queries";
 import { idParam, useSearchParamState } from "@/hooks/use-search-param-state";
 import { notifySummary, retentionSummary } from "@/lib/job-options";
+import { isMountMismatch } from "@/lib/mounts";
 import { describeCron } from "@/utils/schedule";
 
 const TABS = ["overview", "runs", "snapshots", "settings"] as const;
@@ -303,6 +306,13 @@ function Snapshots({ job }: { job: Job }) {
   );
 }
 
+/** Callout when the latest run was stopped by the mount guard. */
+function LastRunMountCheck({ jobId, runId }: { jobId: number; runId: number }) {
+  const { data: run } = useRun(runId);
+  if (!run || run.id !== runId || !isMountMismatch(run)) return null;
+  return <MountMismatchCallout jobId={jobId} hideWhenResolved />;
+}
+
 function JobDetail({ id }: { id: number }) {
   const router = useRouter();
   const [params, update] = useSearchParamState();
@@ -377,12 +387,19 @@ function JobDetail({ id }: { id: number }) {
               "no upcoming run"
             )}
           </p>
-          <p className="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">
-            {job.source} → {job.destination}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
+            <span className="[overflow-wrap:anywhere]">
+              {job.source} → {job.destination}
+            </span>
+            <RecordedMountBadge mount={job.destination_mount} />
           </p>
         </div>
         <JobHeaderActions job={job} />
       </header>
+
+      {job.last_run?.status === "failed" && job.destination_mount && (
+        <LastRunMountCheck jobId={job.id} runId={job.last_run.id} />
+      )}
 
       <Tabs
         value={tab}

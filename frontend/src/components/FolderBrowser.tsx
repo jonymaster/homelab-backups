@@ -10,6 +10,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage } from "@/lib/api";
 import { isInside, trimSlash } from "@/utils/paths";
+import { FolderFsBadge } from "./Mount";
 
 interface FolderBrowserProps {
   /** Folder whose subfolders are listed. */
@@ -74,6 +75,7 @@ export default function FolderBrowser({
             )}
           </span>
         ))}
+        <FolderFsBadge path={current} />
       </nav>
 
       <ul aria-label={label} className="max-h-64 overflow-y-auto">

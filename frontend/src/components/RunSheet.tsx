@@ -23,6 +23,8 @@ import {
 } from "@/lib/format";
 import { useClock, useRun, useServerTimeZone } from "@/lib/queries";
 import { useNow } from "@/hooks/use-now";
+import { isMountMismatch } from "@/lib/mounts";
+import { MountMismatchCallout } from "./Mount";
 import { ErrorState } from "./PageStates";
 import RelativeTime from "./RelativeTime";
 import { RunStatusBadge } from "./Status";
@@ -170,6 +172,7 @@ export default function RunSheet({
           </div>
         ) : (
           <>
+            {isMountMismatch(run) && <MountMismatchCallout jobId={run.job_id} />}
             <div className="grid grid-cols-2 gap-3">
               <Stat
                 label="Duration"
