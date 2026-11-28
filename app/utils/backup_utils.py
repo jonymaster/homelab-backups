@@ -102,9 +102,8 @@ def check_destination(db: Session, job: BackupJob, mount: dict):
             f"Found: {describe(mount['fstype'], mount['source'])} (mounted at {mount['mount_point']})\n"
             "Check that the share is mounted, then run again. "
             "If you moved the backups on purpose, accept the new location on the job page.\n"))
-    succeeded = db.query(BackupResult).filter(
-        BackupResult.job_id == job.id, BackupResult.status == "success").first() is not None
-    if succeeded and not os.path.isdir(os.path.join(job.destination, "rdiff-backup-data")):
+    # A recorded mount means this destination already holds a backup.
+    if job.destination_fstype is not None and not os.path.isdir(os.path.join(job.destination, "rdiff-backup-data")):
         raise DestinationError("Backup data missing at destination", (
             f"{os.path.join(job.destination, 'rdiff-backup-data')} does not exist, but this job has backed up before.\n"
             "The disk or share holding the destination is probably not mounted. "

@@ -133,9 +133,7 @@ def test_guard_blocked_run_notifies(db, tmp_path, mountinfo):
 
 def test_guard_blocks_when_repository_missing_after_success(db, tmp_path, mountinfo):
     mountinfo(("/", "ext4", "/dev/sda1"))
-    job_id = make_job(db, tmp_path)
-    db.add(BackupResult(job_id=job_id, status="success"))
-    db.commit()
+    job_id = make_job(db, tmp_path, "ext4", "/dev/sda1")
     status, message, rdiff, _ = run(job_id)
     assert (status, message) == ("failed", "Backup data missing at destination")
     rdiff.assert_not_called()
@@ -177,8 +175,34 @@ def test_destination_mount_in_job_and_cleared_on_destination_change(client, db, 
     assert moved["destination_mount"] is None
 
 
+def test_new_destination_runs_after_earlier_successes(client, db, tmp_path, mountinfo):
+    old, new = tmp_path / "old", tmp_path / "new"
+    (old / "rdiff-backup-data").mkdir(parents=True)
+    job = client.post("/jobs", json=job_payload(destination=str(old))).json()
+    assert run(job["id"])[0] == "success"
+    db.expire_all()
+    assert db.get(BackupJob, job["id"]).destination_fstype is not None
+
+    client.put(f"/jobs/{job['id']}", json=job_payload(destination=str(new)))
+    status, _, rdiff, _ = run(job["id"])
+    assert status == "success"
+    assert rdiff.call_args_list[0].args[0][3] == "backup"
+
+
+def test_accept_empty_location_clears_mount(client, db, tmp_path, mountinfo):
+    mountinfo(("/", "ext4", "/dev/sda1"))
+    job_id = make_job(db, tmp_path, *NFS)
+    assert client.post(f"/jobs/{job_id}/accept-destination").json()["destination_mount"] is None
+    status, _, rdiff, _ = run(job_id)
+    assert status == "success"
+    rdiff.assert_called_once()
+    db.expire_all()
+    assert db.get(BackupJob, job_id).destination_fstype == "ext4"
+
+
 def test_accept_destination(client, db, tmp_path, mountinfo):
     mountinfo(("/", "overlay", "overlay"), (str(tmp_path), "ext4", "/dev/sdb1"))
+    (tmp_path / "rdiff-backup-data").mkdir()
     job_id = make_job(db, tmp_path, *NFS)
     job = client.post(f"/jobs/{job_id}/accept-destination").json()
     assert job["destination_mount"] == {"fstype": "ext4", "source": "/dev/sdb1"}

@@ -116,8 +116,12 @@ def resume_backup_job(job_id: int, db: Session = Depends(get_db)):
 @router.post("/jobs/{job_id}/accept-destination/", response_model=JobRead)
 def accept_destination(job_id: int, db: Session = Depends(get_db)):
     job = get_job_or_404(db, job_id)
-    mount = mount_info(job.destination)
-    job.destination_fstype, job.destination_source = mount["fstype"], mount["source"]
+    if os.path.isdir(os.path.join(job.destination, "rdiff-backup-data")):
+        mount = mount_info(job.destination)
+        job.destination_fstype, job.destination_source = mount["fstype"], mount["source"]
+    else:
+        # Nothing to protect yet: the next success records the mount.
+        job.destination_fstype = job.destination_source = None
     db.commit()
     return job_summary(db, job)
 
