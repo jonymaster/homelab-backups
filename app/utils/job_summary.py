@@ -56,6 +56,8 @@ def job_summary(db: Session, job: BackupJob, now: datetime | None = None) -> dic
         "exclude_patterns": job.exclude_patterns or [],
         "notify": job.notify or "default",
         "ping_url": job.ping_url,
+        "destination_mount": None if job.destination_fstype is None
+        else {"fstype": job.destination_fstype, "source": job.destination_source or ""},
         "created_at": job.created_at,
         "next_run": None if job.paused else next_run_time(job.id),
         "last_run": last_run,

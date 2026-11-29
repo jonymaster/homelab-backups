@@ -13,10 +13,10 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
 JOB_FIELDS = {
     "id", "name", "source", "destination", "schedule", "status", "paused", "created_at", "next_run",
     "last_run", "last_success_at", "health", "history", "success_rate_30d", "avg_duration_30d", "retention_days",
-    "exclude_presets", "exclude_patterns", "notify", "ping_url",
+    "exclude_presets", "exclude_patterns", "notify", "ping_url", "destination_mount",
 }
 RUN_FIELDS = {
-    "id", "job_id", "job_name", "status", "started_at", "finished_at", "duration_seconds", "source_files",
+    "id", "job_id", "job_name", "status", "result", "started_at", "finished_at", "duration_seconds", "source_files",
     "source_size_bytes", "new_files", "changed_files", "deleted_files", "size_change_bytes",
     "increment_size_bytes", "errors",
 }
@@ -265,7 +265,9 @@ def test_job_stats_missing_destination(client):
 
 # Dashboard and server
 
-def test_dashboard(client, db, tmp_path, monkeypatch):
+def test_dashboard(client, db, tmp_path, monkeypatch, mountinfo):
+    disk_path = os.path.realpath(tmp_path)
+    mountinfo(("/", "overlay", "overlay"), (disk_path, "ext4", "/dev/sda1"))
     monkeypatch.setenv("DISK_PATHS", f"{tmp_path}, /nonexistent/disk")
     healthy = create_job(client, schedule="*/5 * * * *")
     failing = create_job(client, name="docs", destination="/app/destination/docs")
@@ -288,9 +290,11 @@ def test_dashboard(client, db, tmp_path, monkeypatch):
     assert times == sorted(times)
     assert upcoming[0]["job_name"] == "photos"
 
-    assert dashboard["disks"] == [{"path": str(tmp_path), **{
-        k: v for k, v in dashboard["disks"][0].items() if k != "path"}}]
-    assert dashboard["disks"][0]["total_bytes"] > 0
+    [disk] = dashboard["disks"]
+    assert {k: disk[k] for k in ("path", "mount_point", "fstype", "source", "network", "jobs")} == {
+        "path": disk_path, "mount_point": disk_path, "fstype": "ext4", "source": "/dev/sda1", "network": False,
+        "jobs": []}
+    assert disk["total_bytes"] > 0
 
     rows = {row["job_name"]: row["days"] for row in dashboard["calendar"]}
     assert set(rows) == {"photos", "docs", "music", "new"}

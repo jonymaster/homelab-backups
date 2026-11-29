@@ -1,4 +1,6 @@
+import os
 import subprocess
+import tempfile
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -172,7 +174,11 @@ def test_test_endpoints_and_log(client, db):
 # Run events
 
 def make_job(db, notify="default", **values):
-    job = BackupJob(name="Photos", source="/src", destination="/dst", schedule="0 2 * * *", notify=notify, **values)
+    # A repository that exists, so the guard lets repeated runs through.
+    destination = tempfile.mkdtemp()
+    os.mkdir(os.path.join(destination, "rdiff-backup-data"))
+    job = BackupJob(name="Photos", source="/src", destination=destination, schedule="0 2 * * *", notify=notify,
+                    **values)
     db.add(job)
     db.commit()
     return job.id

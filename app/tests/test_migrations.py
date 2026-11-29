@@ -50,7 +50,7 @@ def test_adopts_existing_database(tmp_path):
     run_migrations(engine)
 
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
         runs = conn.execute(text(
             "SELECT id, status, started_at, finished_at, log, details FROM backup_results ORDER BY id")).all()
         jobs = conn.execute(text("SELECT id, name, status, paused, created_at FROM backup_jobs ORDER BY id")).all()
@@ -88,7 +88,7 @@ def test_0003_on_populated_database(tmp_path):
     run_migrations(engine)
 
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
         jobs = conn.execute(text(
             "SELECT name, paused, retention_days, exclude_presets, exclude_patterns, notify, ping_url, "
             "stale_notified_at FROM backup_jobs ORDER BY id")).all()

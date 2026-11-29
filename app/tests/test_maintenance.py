@@ -157,7 +157,7 @@ def test_backup_db(client, tmp_path):
         f.write(response.content)
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT name FROM backup_jobs").fetchall() == [("photos",)]
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003",)
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0004",)
 
 
 # Updates

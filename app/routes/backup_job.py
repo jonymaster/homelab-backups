@@ -10,6 +10,7 @@ from utils.job_summary import NEWEST_FIRST, job_summary
 from utils.scheduler_service import add_job, remove_job
 from utils.backup_utils import execute_backup, try_mark_running
 from utils.excludes import EXCLUDE_PRESETS
+from utils.mounts import mount_info
 from utils.settings import get_settings
 
 router = APIRouter()
@@ -61,6 +62,9 @@ def update_backup_job(job_id: int, updated_job: BackupJobCreate, db: Session = D
     db_job = get_job_or_404(db, job_id)
     check_conflicts(db, updated_job, exclude_id=job_id)
 
+    if updated_job.destination != db_job.destination:
+        db_job.destination_fstype = db_job.destination_source = None
+
     # Omitted fields keep their stored value.
     for key, value in updated_job.model_dump(include=updated_job.model_fields_set).items():
         setattr(db_job, key, value)
@@ -107,6 +111,19 @@ def pause_backup_job(job_id: int, db: Session = Depends(get_db)):
 @router.post("/jobs/{job_id}/resume/", response_model=JobRead)
 def resume_backup_job(job_id: int, db: Session = Depends(get_db)):
     return set_paused(db, job_id, False)
+
+@router.post("/jobs/{job_id}/accept-destination", response_model=JobRead)
+@router.post("/jobs/{job_id}/accept-destination/", response_model=JobRead)
+def accept_destination(job_id: int, db: Session = Depends(get_db)):
+    job = get_job_or_404(db, job_id)
+    if os.path.isdir(os.path.join(job.destination, "rdiff-backup-data")):
+        mount = mount_info(job.destination)
+        job.destination_fstype, job.destination_source = mount["fstype"], mount["source"]
+    else:
+        # Nothing to protect yet: the next success records the mount.
+        job.destination_fstype = job.destination_source = None
+    db.commit()
+    return job_summary(db, job)
 
 @router.get("/jobs/{job_id}/stats", response_model=JobStats)
 @router.get("/jobs/{job_id}/stats/", response_model=JobStats)
