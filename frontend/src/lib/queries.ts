@@ -35,6 +35,7 @@ export const keys = {
   notificationLog: ["notifications", "log"] as const,
   excludePresets: ["exclude-presets"] as const,
   updates: ["updates"] as const,
+  pathInfo: (path: string) => ["path-info", path] as const,
 };
 
 const isRunning = (job: Job) => job.status === "running" || job.health === "running";
@@ -233,5 +234,38 @@ export function useUpdates() {
     queryFn: api.updates,
     staleTime: 60 * 60_000,
     refetchInterval: 6 * 60 * 60_000,
+  });
+}
+
+/** Filesystem, free space and writability of a folder; null skips the request. */
+export function usePathInfo(path: string | null) {
+  return useQuery({
+    queryKey: keys.pathInfo(path ?? ""),
+    queryFn: () => api.pathInfo(path!),
+    enabled: path !== null,
+    retry: false,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Records the mount the destination is on now as the expected one. */
+export function useAcceptDestination() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (job: Job) => api.acceptDestination(job.id),
+    onSuccess: (job) => {
+      client.setQueryData(keys.job(job.id), job);
+      toast.success("New location accepted", {
+        description: "The next run backs up there.",
+      });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.jobs }),
+        client.invalidateQueries({ queryKey: keys.dashboard }),
+        client.invalidateQueries({ queryKey: ["path-info"] }),
+      ]),
   });
 }

@@ -18,7 +18,8 @@ import {
 } from "@/components/PageStates";
 import RelativeTime from "@/components/RelativeTime";
 import { StatusDot } from "@/components/Status";
-import type { Dashboard, Job, Run } from "@/lib/api";
+import { FsBadge } from "@/components/Mount";
+import type { Dashboard, Disk, Job, Run } from "@/lib/api";
 import {
   formatBytes,
   formatCount,
@@ -156,7 +157,10 @@ function SummaryCards({ d }: { d: Dashboard }) {
       </Card>
 
       <Card className="flex flex-col gap-2.5">
-        <Eyebrow>Backup disk</Eyebrow>
+        <div className="flex items-center justify-between gap-2">
+          <Eyebrow>Backup disk</Eyebrow>
+          {disk && <FsBadge fstype={disk.fstype} network={disk.network} />}
+        </div>
         {disk ? (
           <>
             <div className="flex items-baseline gap-2">
@@ -181,10 +185,10 @@ function SummaryCards({ d }: { d: Dashboard }) {
               {disk.path} · {formatBytes(disk.free_bytes)} free
             </span>
             {d.disks.length > 1 && (
-              <span className="text-xs text-muted-foreground">
+              <a href="#disks" className="w-fit text-xs text-link hover:underline">
                 +{d.disks.length - 1} more{" "}
                 {d.disks.length === 2 ? "disk" : "disks"}
-              </span>
+              </a>
             )}
           </>
         ) : (
@@ -192,6 +196,79 @@ function SummaryCards({ d }: { d: Dashboard }) {
         )}
       </Card>
     </section>
+  );
+}
+
+function Disks({ disks, jobs }: { disks: Disk[]; jobs: Job[] | undefined }) {
+  const ids = new Map(jobs?.map((j) => [j.name, j.id]));
+  return (
+    <Card id="disks" className="scroll-mt-6">
+      <h2 id="disks-heading" className="mb-1 flex min-h-11 items-center font-semibold">
+        Disks
+      </h2>
+      <ul aria-labelledby="disks-heading">
+        {disks.map((disk) => {
+          const used = disk.total_bytes > 0 ? disk.used_bytes / disk.total_bytes : 0;
+          const names = disk.jobs ?? [];
+          return (
+            <li
+              key={disk.mount_point ?? disk.path}
+              className="grid gap-x-8 gap-y-2.5 border-t border-divider py-3.5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-center"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FsBadge fstype={disk.fstype} network={disk.network} />
+                  <span className="truncate font-mono text-sm">
+                    {disk.mount_point ?? disk.path}
+                  </span>
+                </div>
+                {disk.source && (
+                  <span className="truncate font-mono text-xs text-muted-foreground">
+                    {disk.source}
+                  </span>
+                )}
+                <span className="text-[13px] text-muted-foreground">
+                  {names.length === 0 ? (
+                    "No jobs back up here"
+                  ) : (
+                    names.map((name, i) => (
+                      <span key={name}>
+                        {i > 0 && ", "}
+                        {ids.has(name) ? (
+                          <Link
+                            href={`/jobs/view?id=${ids.get(name)}`}
+                            className="text-foreground hover:text-link"
+                          >
+                            {name}
+                          </Link>
+                        ) : (
+                          name
+                        )}
+                      </span>
+                    ))
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div
+                  role="img"
+                  aria-label={`${Math.round(used * 100)}% used`}
+                  className="h-2 overflow-hidden rounded bg-border"
+                >
+                  <div
+                    className={cn("h-full", used > 0.9 ? "bg-stale" : "bg-primary")}
+                    style={{ width: `${Math.min(100, used * 100)}%` }}
+                  />
+                </div>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatBytes(disk.free_bytes)} free of {formatBytes(disk.total_bytes)}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 
@@ -466,6 +543,7 @@ export default function DashboardPage() {
             <Upcoming d={data} jobs={jobs} />
             <RecentActivity />
           </div>
+          {data.disks.length > 0 && <Disks disks={data.disks} jobs={jobs} />}
         </>
       )}
     </div>

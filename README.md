@@ -86,6 +86,48 @@ Avoid mapping `/` as `BACKUP_SOURCE`; mount only what you want to back up.
 
 Port 8686 (the API) is not published; the UI reaches it over the compose network.
 
+## Backing up to a NAS (NFS/SMB)
+
+The app never mounts anything itself. Give it a destination that is already a share, in one of two ways.
+
+**Mount on the host and bind it.** Mount the share as usual, then point `BACKUP_DESTINATION` at it:
+
+```bash
+# /etc/fstab
+nas:/export/backups  /mnt/nas/backups  nfs4  _netdev  0 0
+```
+
+```bash
+BACKUP_DESTINATION=/mnt/nas/backups
+```
+
+The share must be mounted before Docker starts the container, or the container gets the empty folder underneath. `_netdev` makes the mount wait for the network; if it still comes up late, add a systemd drop-in for `docker.service` with `RequiresMountsFor=/mnt/nas/backups`.
+
+**Or let Docker mount it.** Replace the destination bind with an NFS volume. Docker mounts it when the container starts and refuses to start if the share is unreachable, so ordering is not a concern:
+
+```yaml
+services:
+  backend:
+    volumes:
+      - ${BACKUP_SOURCE}:/app/source:ro
+      - nas-backups:/app/destination
+      - ${APP_DB_PATH}:/app/data
+
+volumes:
+  nas-backups:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=192.168.1.10,nfsvers=4,rw
+      device: ":/export/backups"
+```
+
+For SMB, use `type: cifs`, `device: "//nas/backups"` and `o: username=…,password=…,uid=1000,gid=1000`.
+
+**Permissions.** NFS exports usually have `root_squash`, which maps root to `nobody`. Keep `PUID`/`PGID` set to the owner of the share (not `0`). The wizard checks that the destination is writable and shows the filesystem it is on, like `NFS · nas:/export/backups · 1.2 TB free`.
+
+**If the share is not mounted.** After a job's first successful run, the app records which filesystem its destination is on. If a later run finds a different one (for example the local disk under an unmounted share), the run fails with "Destination not mounted as expected" and nothing is written. Mount the share and run again. If you moved the backups on purpose, open the job and choose **Accept current location**. Runs also stop with "Backup data missing at destination" when earlier backups are no longer there.
+
 ## Upgrading
 
 Back up the database folder, then pull and restart:
@@ -127,7 +169,6 @@ cd docker && docker compose up -d --build
 - Restore files from a snapshot
 - Catch up on runs missed while the server was off
 - Optional login
-- NFS destinations
 - Remote destinations over SSH
 
 Contributions and ideas are welcome: open an issue or a pull request.

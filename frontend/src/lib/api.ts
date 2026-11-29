@@ -29,6 +29,27 @@ export interface JobOptions {
   ping_url: string | null;
 }
 
+/** The filesystem a path lives on, as the backend reads it from the mount table. */
+export interface MountInfo {
+  mount_point: string;
+  fstype: string;
+  source: string;
+  network: boolean;
+}
+
+/** Mount recorded on a job after its first successful run. */
+export type RecordedMount = Pick<MountInfo, "fstype" | "source">;
+
+export interface PathInfo extends MountInfo {
+  path: string;
+  exists: boolean;
+  writable: boolean;
+  /** Why the path is not writable, with a hint for NFS permission problems. */
+  error: string | null;
+  free_bytes: number | null;
+  total_bytes: number | null;
+}
+
 export interface Job extends JobOptions {
   id: number;
   name: string;
@@ -47,6 +68,8 @@ export interface Job extends JobOptions {
   /** 0..1 */
   success_rate_30d: number | null;
   avg_duration_30d: number | null;
+  /** Null until the next successful run records it. */
+  destination_mount: RecordedMount | null;
 }
 
 export type JobInput = Pick<Job, "name" | "source" | "destination" | "schedule"> &
@@ -82,6 +105,8 @@ export interface Run {
   size_change_bytes: number | null;
   increment_size_bytes: number | null;
   errors: number | null;
+  /** Short outcome message, such as "Destination not mounted as expected". */
+  result: string | null;
 }
 
 export interface RunDetail extends Run {
@@ -104,11 +129,14 @@ export interface Snapshot {
   at: string;
 }
 
-export interface Disk {
+export interface Disk extends MountInfo {
+  /** Same as mount_point; kept for older clients and metrics labels. */
   path: string;
   total_bytes: number;
   used_bytes: number;
   free_bytes: number;
+  /** Names of the jobs whose destination is on this disk. */
+  jobs: string[];
 }
 
 export interface Dashboard {
@@ -351,6 +379,9 @@ export const api = {
     return request<ImportResult>("/import", { method: "POST", body });
   },
   updates: () => request<UpdateInfo>("/updates"),
+  pathInfo: (path: string) => request<PathInfo>(`/path-info${query({ path })}`),
+  acceptDestination: (id: number) =>
+    send<Job>("POST", `/jobs/${id}/accept-destination`),
   listDirectory: async (path: string) =>
     (
       await request<{ directories?: string[] }>(

@@ -15,7 +15,6 @@ import {
   type NotifyMode,
   type Settings,
 } from "@/lib/api";
-import { formatBytes } from "@/lib/format";
 import {
   NOTIFY_MODES,
   dailyCronAt,
@@ -27,7 +26,6 @@ import {
 import {
   keys,
   useClock,
-  useDashboard,
   useServerTimeZone,
 } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -40,6 +38,7 @@ import {
 } from "@/utils/paths";
 import { describeCron, isCronShaped } from "@/utils/schedule";
 import FolderBrowser from "./FolderBrowser";
+import { DestinationInfo } from "./Mount";
 import { ExclusionFields, RetentionSelect } from "./JobOptionFields";
 import ScheduleField from "./ScheduleField";
 
@@ -137,43 +136,6 @@ function StepHeading({ title, hint }: { title: string; hint: string }) {
     <div className="flex flex-col gap-1">
       <h2 className="text-xl font-semibold">{title}</h2>
       <p className="text-[13px] text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-function DiskSpace({ destination }: { destination: string }) {
-  const { data } = useDashboard();
-  const disks = data?.disks ?? [];
-  const disk =
-    [...disks]
-      .sort((a, b) => b.path.length - a.path.length)
-      .find((d) => isInside(destination, trimSlash(d.path))) ?? disks[0];
-  if (!disk) return null;
-  const used = disk.total_bytes > 0 ? disk.used_bytes / disk.total_bytes : 0;
-  const low = disk.total_bytes > 0 && disk.free_bytes / disk.total_bytes < 0.1;
-  return (
-    <div className="flex flex-col gap-2 rounded-lg bg-raised p-3.5">
-      <div className="flex flex-wrap justify-between gap-2 text-sm">
-        <span>Backup disk</span>
-        <span className="text-muted-foreground">
-          {formatBytes(disk.free_bytes)} free of {formatBytes(disk.total_bytes)}
-        </span>
-      </div>
-      <div
-        role="img"
-        aria-label={`${Math.round(used * 100)}% used`}
-        className="h-2 overflow-hidden rounded bg-border"
-      >
-        <div
-          className={cn("h-full", low ? "bg-stale" : "bg-primary")}
-          style={{ width: `${Math.min(100, used * 100)}%` }}
-        />
-      </div>
-      {low && (
-        <span className="text-[13px] text-stale">
-          Less than 10% free. Backups may fail when the disk fills up.
-        </span>
-      )}
     </div>
   );
 }
@@ -423,7 +385,9 @@ export default function JobWizard({
                 onNavigate={changeDestination}
               />
             )}
-            <DiskSpace destination={draft.destination} />
+            <DestinationInfo
+              path={isInside(draft.destination, DESTINATION_ROOT) ? trimSlash(draft.destination) : null}
+            />
           </div>
         )}
 
