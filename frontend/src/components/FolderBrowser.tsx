@@ -1,15 +1,20 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRightIcon,
   CornerLeftUpIcon,
   FolderIcon,
   FolderOpenIcon,
+  FolderPlusIcon,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, errorMessage } from "@/lib/api";
+import { ApiError, api, errorMessage } from "@/lib/api";
 import { isInside, trimSlash } from "@/utils/paths";
+import { folderNameError } from "@/utils/paths";
 import { FolderFsBadge } from "./Mount";
 
 interface FolderBrowserProps {
@@ -19,6 +24,8 @@ interface FolderBrowserProps {
   onNavigate: (path: string) => void;
   /** Accessible name for the folder list. */
   label: string;
+  /** Show a "New folder" action that creates a subfolder and enters it. */
+  allowCreate?: boolean;
 }
 
 /**
@@ -30,6 +37,7 @@ export default function FolderBrowser({
   root,
   onNavigate,
   label,
+  allowCreate = false,
 }: FolderBrowserProps) {
   const current = isInside(trimSlash(path), root) ? trimSlash(path) : root;
   const { data, error, isPending } = useQuery({
@@ -43,6 +51,31 @@ export default function FolderBrowser({
   const rootName = root.split("/").pop() ?? root;
   const goTo = (depth: number) =>
     onNavigate([root, ...crumbs.slice(0, depth)].join("/"));
+
+  const client = useQueryClient();
+  const [newName, setNewName] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: (path: string) => api.createDirectory(path),
+    onSuccess: async (_, path) => {
+      await client.invalidateQueries({ queryKey: ["directories"] });
+      setNewName(null);
+      onNavigate(path);
+    },
+  });
+  const missing = error instanceof ApiError && error.status === 404;
+  const nameError =
+    newName === null || newName.trim() === ""
+      ? null
+      : folderNameError(newName.trim(), data ?? []);
+  // Not a <form>: the browser sits inside the job wizard's form.
+  const submitNew = () => {
+    const name = newName?.trim() ?? "";
+    if (name && !nameError) create.mutate(`${current}/${name}`);
+  };
+  const cancelNew = () => {
+    setNewName(null);
+    create.reset();
+  };
 
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -76,7 +109,61 @@ export default function FolderBrowser({
           </span>
         ))}
         <FolderFsBadge path={current} />
+        {allowCreate && newName === null && !isPending && !error && (
+          <button
+            type="button"
+            onClick={() => setNewName("")}
+            className="ml-auto flex min-h-8 items-center gap-1.5 rounded px-1.5 font-sans text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+          >
+            <FolderPlusIcon className="size-3.5" aria-hidden />
+            New folder
+          </button>
+        )}
       </nav>
+
+      {newName !== null && (
+        <div className="flex flex-col gap-1.5 border-t border-divider px-3 py-2.5">
+          <div className="flex gap-2">
+            <Input
+              value={newName}
+              onChange={(e) => {
+                create.reset();
+                setNewName(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelNew();
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  submitNew();
+                }
+              }}
+              placeholder="Folder name"
+              aria-label={`New folder in ${current}`}
+              aria-invalid={nameError !== null || create.isError}
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+            />
+            <Button
+              type="button"
+              onClick={submitNew}
+              disabled={!newName.trim() || nameError !== null || create.isPending}
+            >
+              Create
+            </Button>
+            <Button type="button" variant="ghost" onClick={cancelNew}>
+              Cancel
+            </Button>
+          </div>
+          {(nameError || create.isError) && (
+            <p role="alert" className="text-[13px] text-failed">
+              {nameError ?? errorMessage(create.error)}
+            </p>
+          )}
+        </div>
+      )}
 
       <ul aria-label={label} className="max-h-64 overflow-y-auto">
         {crumbs.length > 0 && (
@@ -97,6 +184,26 @@ export default function FolderBrowser({
               <Skeleton className="h-4 w-40" />
             </li>
           ))
+        ) : missing ? (
+          <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-divider px-3 py-2 text-sm text-muted-foreground">
+            <FolderOpenIcon className="size-4" aria-hidden />
+            This folder doesn&apos;t exist yet.
+            {allowCreate && (
+              <button
+                type="button"
+                onClick={() => create.mutate(current)}
+                disabled={create.isPending}
+                className="min-h-8 rounded px-1 text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+              >
+                Create it
+              </button>
+            )}
+            {create.isError && newName === null && (
+              <span role="alert" className="w-full text-[13px] text-failed">
+                {errorMessage(create.error)}
+              </span>
+            )}
+          </li>
         ) : error ? (
           <li
             role="alert"

@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from utils.mounts import existing_ancestor, mount_info
 
 router = APIRouter()
@@ -10,6 +11,13 @@ router = APIRouter()
 ALLOWED_ROOTS = [
     root.strip()
     for root in os.getenv("ALLOWED_ROOTS", "/app/source,/app/destination").split(",")
+    if root.strip()
+]
+
+# Folders can be created only here: sources are mounted read-only.
+WRITABLE_ROOTS = [
+    root.strip()
+    for root in os.getenv("WRITABLE_ROOTS", "/app/destination").split(",")
     if root.strip()
 ]
 
@@ -31,6 +39,8 @@ def list_directory(path: str):
             if os.path.isdir(os.path.join(path, d)) and not d.startswith('.')
         ]
         return {"directories": directories}
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="This folder doesn't exist yet")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error listing directory: {str(e)}")
 
@@ -66,3 +76,27 @@ def path_info(path: str):
         free_bytes = total_bytes = None
     return {"path": path, "exists": directory == real, **info, "writable": error is None, "error": error,
             "free_bytes": free_bytes, "total_bytes": total_bytes}
+
+
+class NewDirectory(BaseModel):
+    path: str
+
+@router.post("/create-directory", status_code=201)
+@router.post("/create-directory/", status_code=201)
+def create_directory(body: NewDirectory):
+    real = os.path.realpath(body.path)
+    roots = [os.path.realpath(root) + os.sep for root in WRITABLE_ROOTS]
+    root = next((r for r in roots if real.startswith(r)), "")
+    if not root or not real.startswith(root):
+        raise HTTPException(status_code=403, detail="Folders can only be created inside the destination")
+    name = os.path.basename(real)
+    if name.startswith("."):
+        raise HTTPException(status_code=422, detail="Folder names can't start with a dot")
+    try:
+        os.mkdir(real)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail=f"'{name}' already exists")
+    except OSError as e:
+        message = os.strerror(e.errno) if e.errno else "Cannot create the folder"
+        raise HTTPException(status_code=400, detail=message)
+    return {"path": real}

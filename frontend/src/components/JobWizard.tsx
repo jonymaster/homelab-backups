@@ -383,6 +383,7 @@ export default function JobWizard({
                 path={draft.destination}
                 root={DESTINATION_ROOT}
                 onNavigate={changeDestination}
+                allowCreate
               />
             )}
             <DestinationInfo
