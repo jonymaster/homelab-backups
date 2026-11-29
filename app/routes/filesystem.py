@@ -85,8 +85,9 @@ class NewDirectory(BaseModel):
 @router.post("/create-directory/", status_code=201)
 def create_directory(body: NewDirectory):
     real = os.path.realpath(body.path)
-    roots = [os.path.realpath(root) for root in WRITABLE_ROOTS]
-    if not any(real.startswith(root + os.sep) for root in roots):
+    roots = [os.path.realpath(root) + os.sep for root in WRITABLE_ROOTS]
+    root = next((r for r in roots if real.startswith(r)), "")
+    if not root or not real.startswith(root):
         raise HTTPException(status_code=403, detail="Folders can only be created inside the destination")
     name = os.path.basename(real)
     if name.startswith("."):
