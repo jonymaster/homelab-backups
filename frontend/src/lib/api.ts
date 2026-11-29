@@ -382,6 +382,8 @@ export const api = {
   pathInfo: (path: string) => request<PathInfo>(`/path-info${query({ path })}`),
   acceptDestination: (id: number) =>
     send<Job>("POST", `/jobs/${id}/accept-destination`),
+  createDirectory: (path: string) =>
+    send<{ path: string }>("POST", "/create-directory", { path }),
   listDirectory: async (path: string) =>
     (
       await request<{ directories?: string[] }>(
